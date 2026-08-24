@@ -142,7 +142,21 @@ arguments:
       2>&1 | tee -a $log
     scriptExitCode=\${PIPESTATUS[0]}
     echo "Script exited with code $scriptExitCode" | tee -a $log
-  
+
+    # openEO's EOAP-CWL runtime expects a STAC catalog among the CWL outputs, but this
+    # tool only produces a plain observations file. Generate a minimal STAC catalog
+    # here so the openEO backend can locate a STAC root among the results.
+    python3 -c "
+    import json, os
+    output_location = os.environ['OUTPUT_LOCATION']
+    output_json_path = os.path.join(output_location, 'output.json')
+    output = {}
+    if os.path.exists(output_json_path):
+        output = json.load(open(output_json_path))
+    catalog = {'type': 'Catalog', 'stac_version': '1.0.0', 'id': 'gbif-observations', 'description': 'GBIF observations catalog', 'links': [], 'gbif_doi': output.get('gbif_doi'), 'total_records': output.get('total_records')}
+    json.dump(catalog, open(os.path.join(output_location, 'catalog.json'), 'w'))
+    "
+
     if [[ "$OUTPUT_LOCATION" != "$(runtime.outdir)" ]]; then
       echo "Copying results from run folder to CWL output directory" | tee -a $log
       cp -a "$OUTPUT_LOCATION"/. "$(runtime.outdir)"/
@@ -302,3 +316,10 @@ outputs:
     type: File
     outputBinding:
       glob: "logs.txt"
+
+  stac_catalog:
+    type: File
+    label: STAC catalog
+    doc: Minimal STAC catalog generated to satisfy openEO's EOAP-CWL runtime, which expects a STAC root among the CWL outputs.
+    outputBinding:
+      glob: "catalog.json"
