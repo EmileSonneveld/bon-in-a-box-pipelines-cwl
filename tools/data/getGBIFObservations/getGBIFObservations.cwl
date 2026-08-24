@@ -131,7 +131,7 @@ arguments:
 
     source $SCRIPT_STUBS_LOCATION/system/condaEnvironment.sh $OUTPUT_LOCATION "data__getGBIFObservations__getGBIFObservations" \
     "channels: [conda-forge]
-    dependencies: [pygbif, pandas, pyproj]
+    dependencies: [pygbif, pandas, pyproj, numpy, rasterio]
     name: data__getGBIFObservations__getGBIFObservations
     " /conda-envs $(inputs.condaPackURL) >> "$log" 2>&1
 
@@ -143,18 +143,110 @@ arguments:
     scriptExitCode=\${PIPESTATUS[0]}
     echo "Script exited with code $scriptExitCode" | tee -a $log
 
-    # openEO's EOAP-CWL runtime expects a STAC catalog among the CWL outputs, but this
-    # tool only produces a plain observations file. Generate a minimal STAC catalog
-    # here so the openEO backend can locate a STAC root among the results.
+    # openEO's EOAP-CWL runtime expects a STAC root (Item/Collection/Catalog with at
+    # least one Item) among the CWL outputs, and it converts that item's "data" role
+    # asset(s) into an actual raster datacube (reading them as GeoTIFF/etc). This tool
+    # only produces a plain tabular observations file though, which can't be read as
+    # a raster directly. So: rasterize the observations into a small density GeoTIFF
+    # (using the conda env's numpy/rasterio, added above) to serve as the STAC item's
+    # "data" asset, and keep the original tabular file as a secondary, non-"data"-role
+    # asset for reference/download.
     python3 -c "
-    import json, os
+    import csv, json, os, datetime
     output_location = os.environ['OUTPUT_LOCATION']
     output_json_path = os.path.join(output_location, 'output.json')
     output = {}
     if os.path.exists(output_json_path):
         output = json.load(open(output_json_path))
-    catalog = {'type': 'Catalog', 'stac_version': '1.0.0', 'id': 'gbif-observations', 'description': 'GBIF observations catalog', 'links': [], 'gbif_doi': output.get('gbif_doi'), 'total_records': output.get('total_records')}
-    json.dump(catalog, open(os.path.join(output_location, 'catalog.json'), 'w'))
+
+    bbox = [-180.0, -90.0, 180.0, 90.0]
+    geometry = {'type': 'Polygon', 'coordinates': [[[-180.0, -90.0], [180.0, -90.0], [180.0, 90.0], [-180.0, 90.0], [-180.0, -90.0]]]}
+    assets = {}
+
+    obs_path = output.get('observations_file')
+    lons = []
+    lats = []
+    if obs_path and os.path.exists(obs_path):
+        with open(obs_path, newline='') as f:
+            reader = csv.DictReader(f, delimiter='\t')
+            for row in reader:
+                try:
+                    lon = float(row.get('decimal_longitude'))
+                    lat = float(row.get('decimal_latitude'))
+                except (TypeError, ValueError):
+                    continue
+                lons.append(lon)
+                lats.append(lat)
+        assets['observations_file'] = {
+            'href': './' + os.path.basename(obs_path),
+            'type': 'text/tab-separated-values',
+            'roles': ['metadata'],
+            'title': 'GBIF observations (tabular)',
+        }
+
+    if lons:
+        min_lon, max_lon = min(lons), max(lons)
+        min_lat, max_lat = min(lats), max(lats)
+        if min_lon == max_lon:
+            min_lon -= 0.01
+            max_lon += 0.01
+        if min_lat == max_lat:
+            min_lat -= 0.01
+            max_lat += 0.01
+        bbox = [min_lon, min_lat, max_lon, max_lat]
+        geometry = {'type': 'Polygon', 'coordinates': [[[min_lon, min_lat], [max_lon, min_lat], [max_lon, max_lat], [min_lon, max_lat], [min_lon, min_lat]]]}
+
+        try:
+            import numpy as np
+            import rasterio
+            from rasterio.transform import from_bounds
+
+            size = 64
+            density, _, _ = np.histogram2d(
+                lats, lons, bins=size, range=[[min_lat, max_lat], [min_lon, max_lon]],
+            )
+            density = np.flipud(density).astype('float32')
+            transform = from_bounds(min_lon, min_lat, max_lon, max_lat, size, size)
+            raster_name = 'observation_density.tif'
+            raster_path = os.path.join(output_location, raster_name)
+            with rasterio.open(
+                raster_path, 'w', driver='GTiff', height=size, width=size,
+                count=1, dtype='float32', crs='EPSG:4326', transform=transform,
+            ) as dst:
+                dst.write(density, 1)
+
+            assets['observation_density'] = {
+                'href': './' + raster_name,
+                'type': 'image/tiff; application=geotiff',
+                'roles': ['data'],
+                'title': 'GBIF observation density raster',
+                'eo:bands': [{'name': 'observation_count'}],
+                # Projection extension fields: without these, openEO falls back to a
+                # hardcoded (much too fine) 10m resolution assumption, which blows up
+                # memory when reprojecting/pyramiding this raster over its (potentially
+                # continent-sized) bbox.
+                'proj:epsg': 4326,
+                'proj:bbox': [min_lon, min_lat, max_lon, max_lat],
+                'proj:shape': [size, size],
+            }
+        except Exception as e:
+            print('Could not build observation density raster: ' + str(e))
+
+    item = {
+        'type': 'Feature',
+        'stac_version': '1.0.0',
+        'id': 'gbif-observations',
+        'properties': {
+            'datetime': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'),
+            'gbif_doi': output.get('gbif_doi'),
+            'total_records': output.get('total_records'),
+        },
+        'geometry': geometry,
+        'bbox': bbox,
+        'links': [],
+        'assets': assets,
+    }
+    json.dump(item, open(os.path.join(output_location, 'catalog.json'), 'w'))
     "
 
     if [[ "$OUTPUT_LOCATION" != "$(runtime.outdir)" ]]; then
@@ -317,9 +409,16 @@ outputs:
     outputBinding:
       glob: "logs.txt"
 
+  observation_density:
+    type: File?
+    label: Observation density raster
+    doc: Small GeoTIFF rasterizing the observation density over the query bbox (observation counts per grid cell). Referenced as the "data" asset from stac_catalog, since that's what openEO's EOAP-CWL runtime actually reads as raster data.
+    outputBinding:
+      glob: "observation_density.tif"
+
   stac_catalog:
     type: File
     label: STAC catalog
-    doc: Minimal STAC catalog generated to satisfy openEO's EOAP-CWL runtime, which expects a STAC root among the CWL outputs.
+    doc: A self-contained STAC Item generated to satisfy openEO's EOAP-CWL runtime. Contains a rasterized observation-density GeoTIFF asset (role "data", readable as a raster datacube by openEO) plus the original tabular observations_file as a secondary, non-raster asset.
     outputBinding:
       glob: "catalog.json"
