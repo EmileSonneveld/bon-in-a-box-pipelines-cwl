@@ -3,9 +3,9 @@ cwlVersion: v1.2
 class: CommandLineTool
 
 # To run this step individually:
-# cwltool <path/url to cwl file> --envFolder="./env" [optional inputs] --environment="path/to/runner.env"
+# cwltool <path/url to cwl file> --envFolder="./env" [optional inputs] --environment="path/or/url/to/runner.env"
 # envFolder will keep conda environments between runs.
-# environment file is necessary when the script requires credentials.
+# environment is a URL (http/https), file:// URI, or local path; necessary when the script requires credentials.
 
 label: GBIF Observations from Download API
 doc:
@@ -48,11 +48,6 @@ requirements:
     listing: |
       ${
         return [
-          {
-            entry: { "class": "Directory", "basename": "conda-env-yml", "listing": [] },
-            entryname: "/conda-env-yml",
-            writable: true
-          }
         ].concat(
           inputs.envFolder
             ? {
@@ -65,10 +60,6 @@ requirements:
                 entryname: "/conda-envs",
                 writable: true
               }
-        ).concat(
-          inputs.environment
-            ? [{ entry: inputs.environment, entryname: "/runner.env" }]
-            : []
         ).concat(
           inputs.runFolder
             ? [{ entry: inputs.runFolder, writable: true }]
@@ -102,6 +93,27 @@ arguments:
     log=$OUTPUT_LOCATION/logs.txt
     rm -f $log
     mkdir -p /conda-env-yml/pkgs /conda-env-yml/envs
+
+    : > /tmp/runner.env
+    ${
+      return "ENV_LOCATION=" + JSON.stringify(inputs.environment || "");
+    }
+    if [ -n "$ENV_LOCATION" ]; then
+      case "$ENV_LOCATION" in
+        http://*|https://*)
+          curl -fsSL "$ENV_LOCATION" -o /tmp/runner.env
+          ;;
+        file://*)
+          cp "\${ENV_LOCATION#file://}" /tmp/runner.env
+          ;;
+        *)
+          cp "$ENV_LOCATION" /tmp/runner.env
+          ;;
+      esac
+      set -a
+      source /tmp/runner.env
+      set +a
+    fi
 
     cat > "$OUTPUT_LOCATION/input.json" <<'JSON'
     ${
@@ -218,10 +230,12 @@ inputs:
       If left blank, a temporary folder will be used and discarded after the run.
 
   environment:
-    type: File?
+    type: string?
     doc:
-      Optional. BON in a Box runner.env file, necessary for scripts requiring credentials.
-      If not provided, an empty one will be used.
+      Optional. URL (http/https), file:// URI, or local path pointing to a BON in a Box runner.env
+      file, necessary for scripts requiring credentials. Provided as a string (rather than a CWL
+      File) so this tool downloads/copies it itself with curl, avoiding the need for the CWL runner
+      to stage/bind-mount a remotely-fetched file. If not provided, an empty one will be used.
 
   #################################################################
   # The following inputs should not be changed in a regular setup #
