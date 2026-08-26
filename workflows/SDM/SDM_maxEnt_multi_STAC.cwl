@@ -473,7 +473,7 @@ steps:
     out: [envFolder]
 
   filtering>cleanCoordinates.yml@34:
-    run: ../../tools/filtering/cleanCoordinates.cwl
+    run: "../../tools/filtering/cleanCoordinates.cwl"
     in:
       presence: data>getGBIFObservations>getGBIFObservations.yml@142/observations_file
       predictors: SDM>removeCollinearity.yml@97/rasters_selected
@@ -494,7 +494,7 @@ steps:
 
 
   SDM>selectBackground.yml@40:
-    run: ../../tools/SDM/selectBackground.cwl
+    run: "../../tools/SDM/selectBackground.cwl"
     in:
       presence: filtering>cleanCoordinates.yml@34/clean_presence
       extent: SDM>studyExtent.yml@104/study_extent
@@ -517,7 +517,7 @@ steps:
 
 
   SDM>setupDataSdm.yml@44:
-    run: ../../tools/SDM/setupDataSdm.cwl
+    run: "../../tools/SDM/setupDataSdm.cwl"
     in:
       presence: filtering>cleanCoordinates.yml@34/clean_presence
       background: SDM>selectBackground.yml@40/background
@@ -541,7 +541,7 @@ steps:
 
 
   SDM>rangePredictions.yml@68:
-    run: ../../tools/SDM/rangePredictions.cwl
+    run: "../../tools/SDM/rangePredictions.cwl"
     in:
       predictions: SDM>runMaxent.yml@108/sdm_runs
       envFolder:
@@ -559,7 +559,7 @@ steps:
 
 
   SDM>removeCollinearity.yml@97:
-    run: ../../tools/SDM/removeCollinearity.cwl
+    run: "../../tools/SDM/removeCollinearity.cwl"
     in:
       rasters:
         source: [data>loadFromStac.yml@150/rasters, data>loadFromStac.yml@144/rasters]
@@ -584,7 +584,7 @@ steps:
 
 
   SDM>studyExtent.yml@104:
-    run: ../../tools/SDM/studyExtent.cwl
+    run: "../../tools/SDM/studyExtent.cwl"
     in:
       presence: filtering>cleanCoordinates.yml@34/clean_presence
       bbox_crs: pipeline@140
@@ -600,7 +600,7 @@ steps:
 
 
   SDM>runMaxent.yml@108:
-    run: ../../tools/SDM/runMaxent.cwl
+    run: "../../tools/SDM/runMaxent.cwl"
     in:
       presence_background: SDM>setupDataSdm.yml@44/presence_background
       predictors: SDM>removeCollinearity.yml@97/rasters_selected
@@ -626,7 +626,7 @@ steps:
 
 
   data>GBIFHeatmapFromSTAC.yml@139:
-    run: ../../tools/data/GBIFHeatmapFromSTAC.cwl
+    run: "../../tools/data/GBIFHeatmapFromSTAC.cwl"
     in:
       taxa: data>GBIFHeatmapFromSTAC.yml@139|taxa
       bbox_crs: pipeline@140
@@ -641,7 +641,7 @@ steps:
 
 
   data>getGBIFObservations>getGBIFObservations.yml@142:
-    run: ../../tools/data/getGBIFObservations/getGBIFObservations.cwl
+    run: "../../tools/data/getGBIFObservations/getGBIFObservations.cwl"
     in:
       taxa: pipeline@121
       bbox_crs: pipeline@140
@@ -662,7 +662,7 @@ steps:
 
 
   data>loadFromStac.yml@144:
-    run: ../../tools/data/loadFromStac.cwl
+    run: "../../tools/data/loadFromStac.cwl"
     in:
       bbox_crs: pipeline@140
       stac_url: data>loadFromStac.yml@144|stac_url
@@ -689,7 +689,7 @@ steps:
 
 
   data>loadFromStac.yml@150:
-    run: ../../tools/data/loadFromStac.cwl
+    run: "../../tools/data/loadFromStac.cwl"
     in:
       bbox_crs: pipeline@140
       stac_url: data>loadFromStac.yml@150|stac_url
