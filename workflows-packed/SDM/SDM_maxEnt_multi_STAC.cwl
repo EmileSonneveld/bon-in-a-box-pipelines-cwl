@@ -3308,6 +3308,17 @@
                     ],
                     "doc": "Root folder for scripts. Use this to override the image's scripts while debugging.",
                     "id": "#main/scripts_root"
+                },
+                {
+                    "type": [
+                        "null",
+                        {
+                            "type": "array",
+                            "items": "string"
+                        }
+                    ],
+                    "doc": "STAC item URLs of extra predictor rasters (e.g. an openEO datacube).",
+                    "id": "#main/extra_predictors"
                 }
             ],
             "steps": [
@@ -3393,7 +3404,8 @@
                         {
                             "source": [
                                 "#main/data>loadFromStac.yml@150/rasters_out",
-                                "#main/data>loadFromStac.yml@144/rasters_out"
+                                "#main/data>loadFromStac.yml@144/rasters_out",
+                                "#main/downloadExtraPredictors/rasters"
                             ],
                             "linkMerge": "merge_flattened",
                             "id": "#main/SDM>removeCollinearity.yml@97/rasters"
@@ -4177,6 +4189,19 @@
                         ]
                     },
                     "id": "#main/prepareRunnerEnv"
+                },
+                {
+                    "run": "#downloadExtraPredictors.cwl",
+                    "in": [
+                        {
+                            "source": "#main/extra_predictors",
+                            "id": "#main/downloadExtraPredictors/urls"
+                        }
+                    ],
+                    "out": [
+                        "#main/downloadExtraPredictors/rasters"
+                    ],
+                    "id": "#main/downloadExtraPredictors"
                 }
             ],
             "outputs": [
@@ -4237,6 +4262,54 @@
                 }
             ],
             "id": "#main"
+        },
+        {
+            "class": "CommandLineTool",
+            "label": "Download extra predictors",
+            "doc": "Downloads the GeoTIFF assets of the given STAC items (e.g. openEO datacubes).",
+            "requirements": [
+                {
+                    "dockerPull": "ghcr.io/geo-bon/bon-in-a-box-pipelines/runner-conda-cwl:sha-5f300f2",
+                    "class": "DockerRequirement"
+                },
+                {
+                    "networkAccess": true,
+                    "class": "NetworkAccess"
+                }
+            ],
+            "baseCommand": [
+                "python3",
+                "-c",
+                "import json, sys, urllib.parse, urllib.request\ni = 0\nfor url in sys.argv[1:]:\n    item = json.load(urllib.request.urlopen(url))\n    for asset in item[\"assets\"].values():\n        if \"tiff\" in asset.get(\"type\", \"\"):\n            i += 1\n            urllib.request.urlretrieve(urllib.parse.urljoin(url, asset[\"href\"]), f\"extra_predictor_{i}.tif\")\n"
+            ],
+            "inputs": [
+                {
+                    "type": [
+                        "null",
+                        {
+                            "type": "array",
+                            "items": "string"
+                        }
+                    ],
+                    "inputBinding": {
+                        "position": 1
+                    },
+                    "id": "#downloadExtraPredictors.cwl/urls"
+                }
+            ],
+            "outputs": [
+                {
+                    "type": {
+                        "type": "array",
+                        "items": "File"
+                    },
+                    "outputBinding": {
+                        "glob": "extra_predictor_*.tif"
+                    },
+                    "id": "#downloadExtraPredictors.cwl/rasters"
+                }
+            ],
+            "id": "#downloadExtraPredictors.cwl"
         }
     ],
     "cwlVersion": "v1.2"
