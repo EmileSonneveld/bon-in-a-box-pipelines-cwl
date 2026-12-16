@@ -1999,6 +1999,69 @@
         },
         {
             "class": "CommandLineTool",
+            "label": "Download STAC item assets",
+            "doc": "Downloads the GeoTIFF assets of the given STAC items, so they can be used as raster files in a workflow.\nThis allows passing rasters by STAC item URL, e.g. an openEO datacube passed to a `string[]` input.\n",
+            "requirements": [
+                {
+                    "dockerPull": "ghcr.io/geo-bon/bon-in-a-box-pipelines/runner-conda-cwl:sha-5f300f2",
+                    "class": "DockerRequirement"
+                },
+                {
+                    "listing": [
+                        {
+                            "entryname": "download_stac_item_assets.py",
+                            "entry": "import json, os, sys, urllib.parse, urllib.request\nfor item_url in sys.argv[1:]:\n    item = json.load(urllib.request.urlopen(item_url))\n    for asset in item.get(\"assets\", {}).values():\n        href = urllib.parse.urljoin(item_url, asset[\"href\"])\n        name = os.path.basename(urllib.parse.urlparse(href).path)\n        if \"tiff\" in asset.get(\"type\", \"\") or name.lower().endswith((\".tif\", \".tiff\")):\n            print(\"Downloading\", name, flush=True)\n            urllib.request.urlretrieve(href, name)\n"
+                        }
+                    ],
+                    "class": "InitialWorkDirRequirement"
+                },
+                {
+                    "networkAccess": true,
+                    "class": "NetworkAccess"
+                }
+            ],
+            "baseCommand": [
+                "python3",
+                "download_stac_item_assets.py"
+            ],
+            "inputs": [
+                {
+                    "type": [
+                        "null",
+                        {
+                            "type": "array",
+                            "items": "string"
+                        }
+                    ],
+                    "label": "STAC item URLs",
+                    "doc": "URLs of STAC items. Relative asset hrefs are resolved against the item URL.",
+                    "inputBinding": {
+                        "position": 1
+                    },
+                    "id": "#downloadStacItemAssets.cwl/item_urls"
+                }
+            ],
+            "outputs": [
+                {
+                    "type": {
+                        "type": "array",
+                        "items": "File"
+                    },
+                    "label": "Rasters",
+                    "doc": "The downloaded GeoTIFF assets.",
+                    "outputBinding": {
+                        "glob": [
+                            "*.tif",
+                            "*.tiff"
+                        ]
+                    },
+                    "id": "#downloadStacItemAssets.cwl/rasters_out"
+                }
+            ],
+            "id": "#downloadStacItemAssets.cwl"
+        },
+        {
+            "class": "CommandLineTool",
             "label": "GBIF Observations from Download API",
             "doc": [
                 "Description:\nLoad complete GBIF data from GBIF download API\n",
@@ -3120,6 +3183,18 @@
                             "items": "string"
                         }
                     ],
+                    "label": "Extra predictors",
+                    "doc": "Optional STAC item URLs of additional predictor rasters (GeoTIFF assets), e.g. an openEO datacube. They are aligned to the first STAC raster and go through collinearity removal like the other predictors.",
+                    "id": "#main/extra_predictors"
+                },
+                {
+                    "type": [
+                        "null",
+                        {
+                            "type": "array",
+                            "items": "string"
+                        }
+                    ],
                     "label": "Taxa list",
                     "doc": "Comma-separated list of [taxa](https://en.wikipedia.org/wiki/Taxon). Each value could be a species name, order, class, genus, kingdom or family, as long as it is an exact match with the GBIF taxonomic backbone. Individual species can be looked up [on the GBIF website](https://www.gbif.org/species/).",
                     "default": [
@@ -3393,7 +3468,8 @@
                         {
                             "source": [
                                 "#main/data>loadFromStac.yml@150/rasters_out",
-                                "#main/data>loadFromStac.yml@144/rasters_out"
+                                "#main/data>loadFromStac.yml@144/rasters_out",
+                                "#main/downloadExtraPredictors/rasters_out"
                             ],
                             "linkMerge": "merge_flattened",
                             "id": "#main/SDM>removeCollinearity.yml@97/rasters"
@@ -3945,6 +4021,19 @@
                         "#main/data>loadFromStac.yml@150/rasters_out"
                     ],
                     "id": "#main/data>loadFromStac.yml@150"
+                },
+                {
+                    "run": "#downloadStacItemAssets.cwl",
+                    "in": [
+                        {
+                            "source": "#main/extra_predictors",
+                            "id": "#main/downloadExtraPredictors/item_urls"
+                        }
+                    ],
+                    "out": [
+                        "#main/downloadExtraPredictors/rasters_out"
+                    ],
+                    "id": "#main/downloadExtraPredictors"
                 },
                 {
                     "run": "#cleanCoordinates.cwl",
