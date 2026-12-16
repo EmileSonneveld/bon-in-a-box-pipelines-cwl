@@ -3072,28 +3072,12 @@
                     "id": "#main/data>loadFromStac.yml@144|stac_url"
                 },
                 {
-                    "type": [
-                        "null",
-                        {
-                            "type": "array",
-                            "items": "string"
-                        }
-                    ],
-                    "label": "STAC 2 collection items",
-                    "doc": "Vector of strings. To pull specific collection items, input the collection name followed by '|' followed by item id (e.g. \"chelsa-clim|bio1\"). To extract a whole collection, type the collection name only (e.g. \"chelsa-clim\"). To pull collection items by date, write the collection name and provide a start date, end date, and temporal resolution. If pulling a layer that is tiled (e.g. https://stac.geobon.org/viewer/gfw-lossyear/_80N_180W), enter the collection name (e.g. gfw-lossyear), bounding box and time range if the layer is a time series, and the script will assemble the tiles into a continuous layer automatically.)",
-                    "default": [
-                        "chelsa-clim|bio4"
-                    ],
-                    "id": "#main/data>loadFromStac.yml@150|collections_items"
-                },
-                {
-                    "type": [
-                        "null",
-                        "string"
-                    ],
-                    "label": "STAC 2 URL",
-                    "doc": "URL of the second STAC catalog.",
-                    "default": "https://io.biodiversite-quebec.ca/stac/",
+                    "type": {
+                        "type": "array",
+                        "items": "string"
+                    },
+                    "label": "Datacube",
+                    "doc": "STAC item URLs of extra predictor rasters, e.g. an openEO datacube.",
                     "id": "#main/data>loadFromStac.yml@150|stac_url"
                 },
                 {
@@ -3392,8 +3376,8 @@
                         },
                         {
                             "source": [
-                                "#main/data>loadFromStac.yml@150/rasters_out",
-                                "#main/data>loadFromStac.yml@144/rasters_out"
+                                "#main/data>loadFromStac.yml@144/rasters_out",
+                                "#main/downloadDatacube/rasters"
                             ],
                             "linkMerge": "merge_flattened",
                             "id": "#main/SDM>removeCollinearity.yml@97/rasters"
@@ -3872,81 +3856,6 @@
                     "id": "#main/data>loadFromStac.yml@144"
                 },
                 {
-                    "run": "#loadFromStac.cwl",
-                    "in": [
-                        {
-                            "default": "first",
-                            "id": "#main/data>loadFromStac.yml@150/aggregation"
-                        },
-                        {
-                            "source": "#main/pipeline@140",
-                            "id": "#main/data>loadFromStac.yml@150/bbox_crs"
-                        },
-                        {
-                            "source": "#main/data>loadFromStac.yml@150|collections_items",
-                            "id": "#main/data>loadFromStac.yml@150/collections_items"
-                        },
-                        {
-                            "source": "#main/condaPackURL",
-                            "id": "#main/data>loadFromStac.yml@150/condaPackURL"
-                        },
-                        {
-                            "source": "#main/preparePackedEnvs/envFolder",
-                            "valueFrom": "$(self ? { class: 'Directory', location: self.location + '/data__loadFromStac' } : null)",
-                            "id": "#main/data>loadFromStac.yml@150/envFolder"
-                        },
-                        {
-                            "default": false,
-                            "id": "#main/data>loadFromStac.yml@150/envFolderWritable"
-                        },
-                        {
-                            "source": "#main/prepareRunnerEnv/environmentFile",
-                            "id": "#main/data>loadFromStac.yml@150/environment"
-                        },
-                        {
-                            "default": "near",
-                            "id": "#main/data>loadFromStac.yml@150/resampling"
-                        },
-                        {
-                            "source": "#main/runFolder",
-                            "valueFrom": "$(self ? { class: 'Directory', location: self.location + '/data__loadFromStac/150' } : null)",
-                            "id": "#main/data>loadFromStac.yml@150/runFolder"
-                        },
-                        {
-                            "source": "#main/scripts_root",
-                            "id": "#main/data>loadFromStac.yml@150/scripts_root"
-                        },
-                        {
-                            "source": "#main/pipeline@128",
-                            "id": "#main/data>loadFromStac.yml@150/spatial_res"
-                        },
-                        {
-                            "source": "#main/data>loadFromStac.yml@150|stac_url",
-                            "id": "#main/data>loadFromStac.yml@150/stac_url"
-                        },
-                        {
-                            "source": "#main/pipeline@152",
-                            "id": "#main/data>loadFromStac.yml@150/study_area"
-                        },
-                        {
-                            "source": "#main/pipeline@148",
-                            "id": "#main/data>loadFromStac.yml@150/t0"
-                        },
-                        {
-                            "source": "#main/pipeline@149",
-                            "id": "#main/data>loadFromStac.yml@150/t1"
-                        },
-                        {
-                            "source": "#main/pipeline@151",
-                            "id": "#main/data>loadFromStac.yml@150/temporal_res"
-                        }
-                    ],
-                    "out": [
-                        "#main/data>loadFromStac.yml@150/rasters_out"
-                    ],
-                    "id": "#main/data>loadFromStac.yml@150"
-                },
-                {
                     "run": "#cleanCoordinates.cwl",
                     "in": [
                         {
@@ -4177,6 +4086,19 @@
                         ]
                     },
                     "id": "#main/prepareRunnerEnv"
+                },
+                {
+                    "run": "#downloadStacItems.cwl",
+                    "in": [
+                        {
+                            "source": "#main/data>loadFromStac.yml@150|stac_url",
+                            "id": "#main/downloadDatacube/urls"
+                        }
+                    ],
+                    "out": [
+                        "#main/downloadDatacube/rasters"
+                    ],
+                    "id": "#main/downloadDatacube"
                 }
             ],
             "outputs": [
@@ -4237,6 +4159,51 @@
                 }
             ],
             "id": "#main"
+        },
+        {
+            "class": "CommandLineTool",
+            "label": "Download STAC items",
+            "doc": "Downloads the GeoTIFF assets of the given STAC items (e.g. an openEO datacube).",
+            "requirements": [
+                {
+                    "dockerPull": "ghcr.io/geo-bon/bon-in-a-box-pipelines/runner-conda-cwl:sha-5f300f2",
+                    "class": "DockerRequirement"
+                },
+                {
+                    "networkAccess": true,
+                    "class": "NetworkAccess"
+                }
+            ],
+            "baseCommand": [
+                "python3",
+                "-c",
+                "import json, sys, urllib.parse, urllib.request\ni = 0\nfor url in sys.argv[1:]:\n    item = json.load(urllib.request.urlopen(url))\n    for asset in item[\"assets\"].values():\n        if \"tiff\" in asset.get(\"type\", \"\"):\n            i += 1\n            urllib.request.urlretrieve(urllib.parse.urljoin(url, asset[\"href\"]), f\"datacube_{i}.tif\")\n"
+            ],
+            "inputs": [
+                {
+                    "type": {
+                        "type": "array",
+                        "items": "string"
+                    },
+                    "inputBinding": {
+                        "position": 1
+                    },
+                    "id": "#downloadStacItems.cwl/urls"
+                }
+            ],
+            "outputs": [
+                {
+                    "type": {
+                        "type": "array",
+                        "items": "File"
+                    },
+                    "outputBinding": {
+                        "glob": "datacube_*.tif"
+                    },
+                    "id": "#downloadStacItems.cwl/rasters"
+                }
+            ],
+            "id": "#downloadStacItems.cwl"
         }
     ],
     "cwlVersion": "v1.2"
