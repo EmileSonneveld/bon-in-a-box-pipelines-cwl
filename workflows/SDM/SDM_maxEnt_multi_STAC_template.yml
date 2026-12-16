@@ -61,5 +61,4 @@ SDM>runMaxent.yml@108|fc:  # array of type 'string' (optional)
   - L
   - LQ
   - LQH
-
 extra_predictors:  # array of type 'string' (optional). STAC item URLs of extra predictor rasters.

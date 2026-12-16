@@ -307,12 +307,12 @@ inputs:
     doc: License for the STAC collection to be created as output. Default is "CC-BY".
     default: CC-BY
 
+
+
   extra_predictors:
     type: string[]?
     label: Extra predictors
     doc: Optional STAC item URLs of additional predictor rasters (GeoTIFF assets), e.g. an openEO datacube. They are aligned to the first STAC raster and go through collinearity removal like the other predictors.
-
-
 
   ###################
   # Run environment #
@@ -779,13 +779,6 @@ steps:
     out: [rasters_out]
 
 
-  downloadExtraPredictors:
-    run: ../../tools/data/downloadStacItemAssets.cwl
-    in:
-      item_urls: extra_predictors
-    out: [rasters_out]
-
-
   STAC>createCollection.yml@153:
     run: ../../tools/STAC/createCollection.cwl
     in:
@@ -807,6 +800,13 @@ steps:
       condaPackURL: condaPackURL
       scripts_root: scripts_root
     out: [stac_collection_out]
+
+  downloadExtraPredictors:
+    run: ../../tools/data/downloadStacItemAssets.cwl
+    in:
+      item_urls: extra_predictors
+    out: [rasters_out]
+
 
 
 outputs:
